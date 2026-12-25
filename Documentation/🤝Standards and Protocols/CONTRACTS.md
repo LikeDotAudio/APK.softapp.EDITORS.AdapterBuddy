@@ -103,3 +103,53 @@ The copies are generated. Do not edit them here. The source is `shared/` in the 
 ## Launcher entry and tests
 
 `display.json` names the launcher entry. `npm test` runs `node --test` (`package.json`).
+
+## Audit additions
+
+### Block rules
+
+| Item | Value | Kept at |
+|---|---|---|
+| Block `id` | `adapter_` + name in lower case, each character outside `a-z0-9` replaced by `_` | `js/adapterModel.js:54` |
+| `bimId` | `<maker>/<model>` of the BIM part; omitted when empty | `js/adapterModel.js:13` |
+| Pin `status` values offered | `Mapped`, `Inverted`, `Resistor-Drop`, `Ignored`, `Ground` | `js/adapterApp.js:10` |
+| `category` values offered | `Media Converter`, `Audio Balun`, `Barrel Turnaround`, `Gender Changer`, `Pin Translation`, `Attenuator / Pad` | `index.html:119` |
+| `passiveOrActive` values | `Active`, `Passive` (any text that starts with "active" is active) | `index.html:130`, `js/adapterIfc.js:26` |
+| Load rule | an empty or absent field keeps the present value; `attenuationDb` and `bimId` load when defined | `js/adapterModel.js:68` |
+| File stem | `adapter_<name>`, the name is not cleaned | `js/adapterHost.js:15` |
+
+### IFC content of `adapter_<name>.ifc`
+
+| Item | Content | Kept at |
+|---|---|---|
+| Type GlobalId | `ifcGuid('part', bimId)` when the block has `bimId`, else from the block id | `js/adapterIfc.js:41` |
+| Type attributes | Name = adapter, Tag = block id, ElementType = category, Description `<in> → <out>` | `js/adapterIfc.js:59` |
+| `Pset_ManufacturerTypeInformation` | `ModelReference` = part number, `ModelLabel` = name | `js/adapterIfc.js:46` |
+| `APK_Adapter` | `Category`, `Architecture` (`active`/`passive`), `Attenuation`, `PinStatus`, `PinSignal` | `js/adapterIfc.js:50` |
+| `APK_Part.PartId` | the BIM part id | `js/adapterIfc.js:57` |
+| Ports A and B | nested with `IfcRelNests` "Terminals"; active A `SINK`, B `SOURCE`; passive both `SOURCEANDSINK` | `js/adapterIfc.js:66` |
+| Port sets | `Pset_DistributionPortTypeCable`, `Pset_DistributionPortCommon.PortNumber`, `APK_Terminal` (`TerminalId`, `Side`, `ConnectorAsDeclared`, `PinCount`, `Pinout`) | `js/adapterIfc.js:77` |
+| Cable properties | `ElectricalConnectionType`, `ConnectionSubtype`, `ConnectionGender`, `ConductorFunction`, `Protocols` | `js/ifcConnector.js:53` |
+| Header | ViewDefinition [ReferenceView], time stamp fixed at `1970-01-01T00:00:00` (same block, same bytes) | `js/ifcSpine.js:25` |
+| Signal to `SystemType` | word rules: earth, power, data, speaker, audio/video, control, else `SIGNAL` | `js/ifcSpine.js:49` |
+| Read rule | first type with `APK_Adapter`, else a TRANSITION type with ports, else any such type with ports; else the error "no adapter in this IFC" | `js/adapterIfc.js:103` |
+
+`js/ifcConnector.js` states that EDITORS.PortBuddy keeps the same bytes. `js/ifcSpine.js` states the same for EDITORS.PortBuddy and EDITORS.PortalBuddy.
+
+### Command line and environment
+
+| Item | Use | Kept at |
+|---|---|---|
+| `node scripts/vendor-ifc.mjs [--check]` | writes `vendor/apk-contracts/apk-ifc.js` from `contracts/src/ifc`; `--check` exits 1 when stale | `scripts/vendor-ifc.mjs:60` |
+| `node scripts/vendor-connectors.mjs [--check]` | the same for `vendor/apk-contracts/apk-connectors.js` | `scripts/vendor-connectors.mjs:65` |
+| `python3 -I scripts/validate-ifc.py model.ifc …` | one JSON line per file: `file`, `schema`, `statements`, `first`, `pset_problems`, `connections`, `ids_failed`, `ports`, `oracle`; exit 1 on a finding | `scripts/validate-ifc.py:52` |
+| `APK_IFC_PYTHON` | a Python with `ifcopenshell` and `ifctester`; enables the oracle test | `tests/adapterIfc.test.mjs:140` |
+
+### Page globals and storage
+
+`window.adapterApp` holds the app (`js/adapterApp.js:214`). The pin table has the `APKTable` id `adapterbuddy-pins` (`js/adapterApp.js:21`). The page loads `/FrontEnd/shared/apk-bus.js` from the portal (`index.html:167`).
+
+## Audit coverage
+
+Read in full: `js/` (5 files), `index.html`, `display.json`, `package.json`, `README.md`, `scripts/` (3 files), `tests/` (4 files).
+Not read line by line: `css/theme.css` (design tokens only were searched). Not read: `vendor/` (generated copies).
